@@ -80,7 +80,7 @@ To quit, right-click the widget → **Quit**.
 
 ### If it doesn't start
 
-If **Smart App Control** is on, Windows sometimes blocks the widget, because a widget built on your PC is not signed. This happens most often just after you sign in. The launcher then tries again every 30 seconds for 4 minutes. If every try fails, you see the message *"Windows blocked the widget"*. Start the widget again: Windows lets it run some of the time. To stop the blocks, turn off Smart App Control in **Windows Security → App & browser control → Smart App Control settings**. Signed releases, which Smart App Control lets run, are on the way: see [Code signing](#code-signing).
+If **Smart App Control** is on, Windows sometimes blocks the widget, because a widget built on your PC is not signed. This happens most often just after you sign in. The launcher then tries again every 30 seconds for 4 minutes. If every try fails, you see the message *"Windows blocked the widget"*. Start the widget again: Windows lets it run some of the time. To stop the blocks, turn off Smart App Control in **Windows Security → App & browser control → Smart App Control settings**.
 
 ## Use it
 
@@ -202,14 +202,6 @@ Each PC shows the usage of whoever is signed in on it.
 - The tokens are only read. When the Claude token has expired, the widget runs `claude auth status` in the background (at most every 10 minutes) so the Claude CLI refreshes it.
 - When Codex can't be reached, it shows the last limits from Codex's own logs (`~/.codex/sessions`), in grey.
 - These endpoints aren't documented, so a change on their side can break the widget.
-
-Full details: [PRIVACY.md](PRIVACY.md).
-
-### Code signing
-
-Windows Smart App Control blocks unsigned programs, so the releases on the [Releases](https://github.com/photomohsen/Coding-Agent-Usage-Meter/releases) page are signed. GitHub Actions builds them from this repository ([`release.yml`](.github/workflows/release.yml)), and SignPath signs them.
-
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
 ## For developers
 
