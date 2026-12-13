@@ -101,7 +101,7 @@ class PrototypeWindow : Window
         Loaded += async (_, _) =>
         {
             RestorePosition();
-            tray = new TrayIcon(ToggleShown, () => { _ = UpdateUsage(); UpdateServers(); }, OpenSettings);
+            tray = new TrayIcon(ToggleShown, () => { _ = UpdateUsage(byUser: true); UpdateServers(); }, OpenSettings);
             Render();
             _ = CheckForUpdate(false);
             await UpdateUsage();
@@ -210,10 +210,10 @@ class PrototypeWindow : Window
         Top = Math.Clamp(Top, t, Math.Max(t, b - ActualHeight));
     }
 
-    async Task UpdateUsage()
+    async Task UpdateUsage(bool byUser = false)
     {
         var codex = ShowCodex ? CodexUsageClient.FetchAsync() : null;
-        var (usage, err) = await ClaudeUsageClient.FetchAsync();
+        var (usage, err) = await ClaudeUsageClient.FetchAsync(byUser);
         if (usage != null) { last = usage; lastOk = DateTime.Now; }
         error = err;
         if (codex != null)
@@ -238,7 +238,7 @@ class PrototypeWindow : Window
     {
         var (left, top) = (Left, Top);
         DragMove();
-        if (Left == left && Top == top) { _ = UpdateUsage(); UpdateServers(); } // a click, not a drag
+        if (Left == left && Top == top) { _ = UpdateUsage(byUser: true); UpdateServers(); } // a click, not a drag
         else if (NearClock()) ResetPosition();
         else
         {
@@ -510,7 +510,7 @@ class PrototypeWindow : Window
             menu.Items.Add(item);
             return item;
         }
-        Item("Update now", () => _ = UpdateUsage(), "");
+        Item("Update now", () => _ = UpdateUsage(byUser: true), "");
         menu.Items.Add(new Separator());
         var looks = variants.Select((v, i) => Item(v.Name, () => Switch(i), "")).ToArray();
         menu.Items.Add(new Separator());

@@ -20,7 +20,8 @@ static class ClaudeUsageClient
     /// Set by the last FetchAsync when the server asked to wait before the next Update.
     public static TimeSpan? RetryAfter { get; private set; }
 
-    public static async Task<(Usage? Usage, string? Error)> FetchAsync()
+    /// `byUser`: the user clicked the widget or chose Update now, so the CLI refresh runs even inside the 10 minutes.
+    public static async Task<(Usage? Usage, string? Error)> FetchAsync(bool byUser = false)
     {
         RetryAfter = null;
         if (!File.Exists(CredentialsPath)) return (null, "Sign in to Claude Code first");
@@ -28,10 +29,12 @@ static class ClaudeUsageClient
         var (token, expires) = await ReadToken();
         // Only the command-line claude refreshes this file (the desktop app keeps its own sign-in), so it can sit
         // expired while the user works. Ask the CLI to refresh it rather than refreshing it ourselves.
-        if (expires < DateTimeOffset.UtcNow && await RefreshWithCli())
-            (token, expires) = await ReadToken();
         if (expires < DateTimeOffset.UtcNow)
-            return (null, "Token expired: run claude in a terminal once to refresh it");
+        {
+            var why = await RefreshWithCli(byUser);
+            (token, expires) = await ReadToken();
+            if (expires < DateTimeOffset.UtcNow) return (null, $"Token expired: {why}");
+        }
 
         var req = new HttpRequestMessage(HttpMethod.Get, "https://api.anthropic.com/api/oauth/usage");
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -76,31 +79,70 @@ static class ClaudeUsageClient
     }
 
     static DateTime lastRefresh = DateTime.MinValue;
+    static Process? running;
 
-    /// `claude auth status` refreshes an expired token and saves it, like any claude command, without using any
-    /// Usage. At most every 10 minutes, so a CLI that can't refresh isn't started on every Update.
-    static async Task<bool> RefreshWithCli()
+    /// Runs `claude auth status`, which should make the CLI refresh the expired token and save it, without using any
+    /// Usage. Returns why the token is still expired if it is, shown after "Token expired: ". On its own at most every
+    /// 10 minutes, so a CLI that can't refresh isn't started on every Update; a click runs it at once.
+    static async Task<string> RefreshWithCli(bool byUser)
     {
-        if (DateTime.Now - lastRefresh < TimeSpan.FromMinutes(10)) return false;
+        const string retry = "click the widget to try again, or run claude in a terminal";
+        // A slow start from an earlier Update may still be refreshing: wait for it instead of starting a second CLI.
+        if (running is { HasExited: false } busy) return await Finish(busy);
+        if (!byUser && DateTime.Now - lastRefresh < TimeSpan.FromMinutes(10))
+            return $"the claude command could not refresh it; {retry}";
         lastRefresh = DateTime.Now;
+        if (FindClaude() is not { } exe) return "the claude command was not found. Install Claude Code, then run claude once";
         try
         {
-            var start = new ProcessStartInfo("cmd.exe", "/c claude auth status")
-            {
-                CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
-            };
+            var start = exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                ? new ProcessStartInfo(exe, "auth status")
+                : new ProcessStartInfo("cmd.exe", $"/c \"\"{exe}\" auth status\"");
+            start.CreateNoWindow = true;
+            start.UseShellExecute = false;
+            start.RedirectStandardOutput = true;
+            start.RedirectStandardError = true;
             // Started from inside a Claude Code session, the CLI would use that session's sign-in, not the file's.
             foreach (var name in start.Environment.Keys.Where(k => k.StartsWith("CLAUDE") || k.StartsWith("ANTHROPIC")).ToList())
                 start.Environment.Remove(name);
-            using var cli = Process.Start(start)!;
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            await cli.WaitForExitAsync(timeout.Token);
-            return true;
+            running = Process.Start(start)!;
+            // Read both streams, so a full pipe can never stall the CLI.
+            running.OutputDataReceived += (_, _) => { };
+            running.ErrorDataReceived += (_, _) => { };
+            running.BeginOutputReadLine();
+            running.BeginErrorReadLine();
+            return await Finish(running);
         }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or OperationCanceledException or InvalidOperationException)
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            return false;
+            return $"the claude command could not start; {retry}";
         }
+
+        static async Task<string> Finish(Process cli)
+        {
+            // A cold start on a busy PC can take a while. Past the wait the CLI is left running: it still saves the
+            // token when it gets there, and the next Update reads it.
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+            try { await cli.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException) { return $"the claude command is still starting; {retry}"; }
+            return cli.ExitCode == 0
+                ? $"the claude command ran but did not refresh it; {retry}"
+                : $"the claude command failed (exit {cli.ExitCode}); {retry}";
+        }
+    }
+
+    /// claude on PATH, else where its installer puts it: the widget may start at login with a PATH that lacks it.
+    static string? FindClaude()
+    {
+        var dirs = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin"));
+        foreach (var dir in dirs)
+            foreach (var ext in new[] { ".exe", ".cmd" })
+            {
+                try { if (Path.Combine(dir.Trim('"'), "claude" + ext) is var p && File.Exists(p)) return p; }
+                catch (ArgumentException) { } // a malformed PATH entry
+            }
+        return null;
     }
 
     static DateTimeOffset? Reset(JsonElement window) =>
