@@ -199,7 +199,7 @@ Each PC shows the usage of whoever is signed in on it.
 | Claude Code | `~/.claude/.credentials.json` | `api.anthropic.com/api/oauth/usage` |
 | Codex | `~/.codex/auth.json` | `chatgpt.com/backend-api/wham/usage` |
 
-- The tokens are only read. When the Claude token has expired, the widget runs `claude auth status` in the background so the Claude CLI refreshes it: on its own at most every 10 minutes, and at once when you click the widget.
+- The tokens are only read. When the Claude token has expired, the widget runs `claude mcp list` in the background so the Claude CLI refreshes it: on its own at most every 10 minutes, and at once when you click the widget.
 - When Codex can't be reached, it shows the last limits from Codex's own logs (`~/.codex/sessions`), in grey.
 - These endpoints aren't documented, so a change on their side can break the widget.
 

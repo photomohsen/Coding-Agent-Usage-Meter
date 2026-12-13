@@ -18,7 +18,7 @@ The Coding Agent Usage Meter runs only on your PC. It has no server of its own, 
 | Update check | `api.github.com` | nothing about you; it asks for the newest commit of this repository |
 | Dev server names | `localhost` only | nothing leaves your PC |
 
-Each token goes only to the company that issued it. When the Claude token has expired, the widget runs `claude auth status` so the Claude CLI refreshes it.
+Each token goes only to the company that issued it. When the Claude token has expired, the widget runs `claude mcp list` so the Claude CLI refreshes it. That command also checks the MCP servers set up in Claude Code.
 
 ## Removing it
 

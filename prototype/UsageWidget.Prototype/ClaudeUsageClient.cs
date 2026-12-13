@@ -81,7 +81,8 @@ static class ClaudeUsageClient
     static DateTime lastRefresh = DateTime.MinValue;
     static Process? running;
 
-    /// Runs `claude auth status`, which should make the CLI refresh the expired token and save it, without using any
+    /// Runs `claude mcp list`, which makes the CLI refresh the expired token and save it (it signs in to the claude.ai
+    /// connectors), without using any
     /// Usage. Returns why the token is still expired if it is, shown after "Token expired: ". On its own at most every
     /// 10 minutes, so a CLI that can't refresh isn't started on every Update; a click runs it at once.
     static async Task<string> RefreshWithCli(bool byUser)
@@ -96,8 +97,8 @@ static class ClaudeUsageClient
         try
         {
             var start = exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
-                ? new ProcessStartInfo(exe, "auth status")
-                : new ProcessStartInfo("cmd.exe", $"/c \"\"{exe}\" auth status\"");
+                ? new ProcessStartInfo(exe, "mcp list")
+                : new ProcessStartInfo("cmd.exe", $"/c \"\"{exe}\" mcp list\"");
             start.CreateNoWindow = true;
             start.UseShellExecute = false;
             start.RedirectStandardOutput = true;
