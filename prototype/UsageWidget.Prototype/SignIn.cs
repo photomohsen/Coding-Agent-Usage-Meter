@@ -12,9 +12,11 @@ static class SignIn
     public static async Task<bool> RunAsync(string agent)
     {
         var command = agent == "claude" ? $"\"{ClaudeUsageClient.CliPath()}\" auth login" : "codex login";
-        var start = new ProcessStartInfo("cmd.exe", $"/c \"title Sign in to {Name(agent)} & {command} || pause\"")
+        // The widget runs with a hidden console, which a child cmd would share, so `start` opens a new, visible
+        // console window. /wait keeps this hidden cmd running until that window closes.
+        var start = new ProcessStartInfo("cmd.exe", $"/c start \"Sign in to {Name(agent)}\" /wait cmd /c \"{command} || pause\"")
         {
-            UseShellExecute = false, CreateNoWindow = false,
+            UseShellExecute = false, CreateNoWindow = true,
         };
         // Started from inside a Claude Code session, the CLI would sign in that session, not the one the widget reads.
         foreach (var key in start.Environment.Keys.Where(k => k.StartsWith("CLAUDE") || k.StartsWith("ANTHROPIC")).ToList())
