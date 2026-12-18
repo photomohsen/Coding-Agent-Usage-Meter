@@ -1060,7 +1060,8 @@ class PrototypeWindow : Window
 
     /// Only the user can fix these: sign in, or run the agent once to refresh its token.
     static bool NeedsAction(string err) =>
-        err.Contains("sign in", StringComparison.OrdinalIgnoreCase) || err.StartsWith("Token expired", StringComparison.Ordinal);
+        err.Contains("sign in", StringComparison.OrdinalIgnoreCase) || err.StartsWith("Signed out", StringComparison.Ordinal)
+        || err.StartsWith("Token expired", StringComparison.Ordinal);
 
     /// The part before a colon is the short reason; the rest is in the tooltip.
     static string Short(string err)

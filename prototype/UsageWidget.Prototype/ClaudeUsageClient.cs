@@ -26,6 +26,8 @@ static class ClaudeUsageClient
         if (!File.Exists(CredentialsPath)) return (null, "Sign in to Claude Code first");
 
         var (token, expires) = await ReadToken();
+        // After a sign-out the file stays, with an empty token. No refresh can bring that back.
+        if (string.IsNullOrEmpty(token)) return (null, "Signed out: run claude auth login in a terminal");
         // Only the command-line claude refreshes this file (the desktop app keeps its own sign-in), so it can sit
         // expired while the user works. Ask the CLI to refresh it rather than refreshing it ourselves.
         if (expires < DateTimeOffset.UtcNow && await RefreshWithCli())
@@ -53,15 +55,16 @@ static class ClaudeUsageClient
             using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
             var five = doc.RootElement.GetProperty("five_hour");
             var seven = doc.RootElement.GetProperty("seven_day");
-            return (new Usage(
-                five.GetProperty("utilization").GetDouble(),
-                Reset(five),
-                seven.GetProperty("utilization").GetDouble(),
-                Reset(seven)), null);
+            return (new Usage(Utilization(five), Reset(five), Utilization(seven), Reset(seven)), null);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
             return (null, "Offline");
+        }
+        // A reply in a shape we don't know must not close the widget.
+        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            return (null, "Unexpected reply: the usage format may have changed");
         }
     }
 
@@ -85,7 +88,7 @@ static class ClaudeUsageClient
         lastRefresh = DateTime.Now;
         try
         {
-            var start = new ProcessStartInfo("cmd.exe", "/c claude auth status")
+            var start = new ProcessStartInfo("cmd.exe", $"/c \"\"{CliPath()}\" auth status\"")
             {
                 CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
             };
@@ -103,6 +106,30 @@ static class ClaudeUsageClient
         }
     }
 
+    /// `claude` from PATH when it's there. Otherwise the newest CLI the Claude desktop app keeps in
+    /// %APPDATA%\Claude\claude-code\<version>\<hash>\claude.exe, which it never puts on PATH.
+    static string CliPath()
+    {
+        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+        foreach (var dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            foreach (var name in new[] { "claude.exe", "claude.cmd" })
+                if (File.Exists(Path.Combine(dir.Trim('"'), name))) return "claude";
+
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Claude", "claude-code");
+        if (!Directory.Exists(root)) return "claude";
+        return Directory.EnumerateDirectories(root)
+            .Select(d => (Dir: d, Version: Version.TryParse(Path.GetFileName(d), out var v) ? v : new Version()))
+            .OrderByDescending(d => d.Version)
+            .SelectMany(d => Directory.EnumerateFiles(d.Dir, "claude.exe", SearchOption.AllDirectories))
+            .FirstOrDefault() ?? "claude";
+    }
+
+    // A window is null when it hasn't started, e.g. right after signing in: nothing used yet, no reset time.
+    static double Utilization(JsonElement window) =>
+        window.ValueKind == JsonValueKind.Object && window.TryGetProperty("utilization", out var u) && u.ValueKind == JsonValueKind.Number
+            ? u.GetDouble() : 0;
+
     static DateTimeOffset? Reset(JsonElement window) =>
-        window.TryGetProperty("resets_at", out var at) && at.GetString() is { } s ? DateTimeOffset.Parse(s) : null;
+        window.ValueKind == JsonValueKind.Object && window.TryGetProperty("resets_at", out var at)
+        && at.ValueKind == JsonValueKind.String ? DateTimeOffset.Parse(at.GetString()!) : null;
 }
