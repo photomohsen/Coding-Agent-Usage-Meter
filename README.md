@@ -11,7 +11,8 @@ Claude Code and Codex both stop you when you hit a limit: one that resets every 
 - **5h** and **7d** show how much of each limit is used. Blue is fine, **amber at 75%**, **red at 90%**.
 - **2h 13m** is the time until the 5-hour limit resets.
 - It updates by itself every few minutes. Click it to update now.
-- If it can't update (offline, signed out), the numbers turn grey and it says why.
+- If it can't update (offline, signed out), the numbers turn grey and it says why. Signed out? Click the red ⚠ to sign in.
+- On an **Enterprise** plan there is no 5-hour or 7-day limit. Claude then shows one **mo** bar: how much of your monthly spend limit is used, with the amount beside it (for example *965 USD*). Hover for *used of limit*.
 - It lists your **local dev servers** (`localhost:3000`, Docker containers in WSL and so on), so you can open or stop them in one click.
 
 Codex shows up by itself if you have it installed. If not, you only see Claude.
@@ -35,7 +36,7 @@ Codex shows up by itself if you have it installed. If not, you only see Claude.
 You need:
 
 - **Windows 11**
-- **Claude Code**, signed in with a Claude Pro or Max plan. Check by running `claude` in a terminal.
+- **Claude Code**, signed in with a Claude Pro, Max or Enterprise plan. Check by running `claude` in a terminal.
 - **Codex** (optional), signed in with ChatGPT
 
 ### The quick way
@@ -46,7 +47,7 @@ Open **PowerShell** (Start → type `PowerShell`), paste this line and press Ent
 irm https://raw.githubusercontent.com/photomohsen/Coding-Agent-Usage-Meter/main/install.ps1 | iex
 ```
 
-It downloads the widget to `%LOCALAPPDATA%\Coding Agent Usage Meter`, installs .NET 10 if you don't have it, puts a **Coding Agent Usage Meter** shortcut on your desktop and starts the widget. To update, right-click the widget and choose **Check for updates**, or paste the same line again. The menu says **Update available…** when GitHub has a newer version.
+It downloads the widget to `%LOCALAPPDATA%\Coding Agent Usage Meter`, installs .NET 10 if you don't have it, puts a **Coding Agent Usage Meter** shortcut on your desktop and starts the widget. It updates itself: every 6 hours it checks GitHub, and when there is a newer version it installs it and starts again, with a note by the clock (*Updated to the latest version*). Turn this off in **Settings → Update automatically**; then right-click the widget → **Check for updates**, which says **Update available…** when GitHub has a newer version. A copy you cloned with git never updates itself: use `git pull`.
 
 ### Or download the ZIP
 
@@ -89,7 +90,8 @@ If **Smart App Control** is on, Windows sometimes blocks the widget, because a w
 | Click | Update now |
 | Drag | Move it (it remembers where). Drop it near the clock and it snaps into place just above it |
 | Hover an agent | See a card with both limits, their reset times, and why the numbers are old if they are |
-| Right-click | Open the menu: update, pick a look, Compact, Settings, Help, Quit |
+| Right-click | Open the menu: update, sign in (only when signed out), **Themes** (hover to pick a look), Compact, Settings, Help, Quit |
+| Click a red ⚠ | Sign in: a terminal runs `claude auth login` or `codex login`, and the widget updates when it closes |
 | Ctrl + mouse wheel | Make it bigger or smaller |
 | ← / → | Switch look |
 
@@ -103,7 +105,7 @@ The widget also hides by itself while a full-screen app, game or presentation is
 
 ## Six looks
 
-Pick one in **Settings → Look**, the right-click menu, or with ← / →. Each look has a **Full** set and a **Compact** set: Compact shows fewer parts (for example only the higher limit, no labels), so it takes less room.
+Pick one in **Settings → Look**, the right-click menu → **Themes**, or with ← / →. Each look has a **Full** set and a **Compact** set: Compact shows fewer parts (for example only the higher limit, no labels), so it takes less room.
 
 | Look | Full | Compact |
 |---|---|---|
@@ -143,7 +145,7 @@ Right-click the widget → **Settings**.
 - **Tray icon**: bars or rings.
 - **Size** and **Opacity when idle**.
 - **Update every** 1 to 30 minutes.
-- **Always on top**, **Show Codex**, **Start with Windows**.
+- **Always on top**, **Show Codex**, **Start with Windows**, **Update automatically** (on by default).
 - **Reset position**, if it's ever off screen.
 
 Settings are saved in `%APPDATA%\ClaudeUsageWidget\settings.json`.

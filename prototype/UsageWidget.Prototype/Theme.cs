@@ -67,6 +67,7 @@ static class Theme
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="MenuItem">
+          <Grid>
           <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Height="32" Padding="8,0,12,0">
             <Grid>
               <Grid.ColumnDefinitions>
@@ -77,11 +78,29 @@ static class Theme
               <TextBlock x:Name="Check" Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="12"
                          Foreground="{StaticResource Accent}" VerticalAlignment="Center" Visibility="Hidden"/>
               <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center" RecognizesAccessKey="True"/>
-              <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Foreground="#9D9D9D" FontSize="12"
+              <TextBlock x:Name="Gesture" Grid.Column="2" Text="{TemplateBinding InputGestureText}" Foreground="#9D9D9D" FontSize="12"
                          Margin="24,0,0,0" VerticalAlignment="Center"/>
+              <TextBlock x:Name="Arrow" Grid.Column="2" Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="10"
+                         Foreground="#9D9D9D" Margin="24,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
             </Grid>
           </Border>
+          <!-- A submenu (Themes) opens to the right on hover; the same flyout look as the menu. -->
+          <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="-6" VerticalOffset="-11" AllowsTransparency="True"
+                 Focusable="False" PopupAnimation="None" IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
+            <Border Margin="10,6,10,14" Background="{StaticResource FlyoutBg}" BorderBrush="{StaticResource FlyoutEdge}"
+                    BorderThickness="1" CornerRadius="8" Padding="4" Effect="{StaticResource Shadow}" MinWidth="160">
+              <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+            </Border>
+          </Popup>
+          </Grid>
           <ControlTemplate.Triggers>
+            <Trigger Property="Role" Value="SubmenuHeader">
+              <Setter TargetName="Arrow" Property="Visibility" Value="Visible"/>
+              <Setter TargetName="Gesture" Property="Visibility" Value="Collapsed"/>
+            </Trigger>
+            <Trigger Property="IsSubmenuOpen" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{StaticResource Hover}"/>
+            </Trigger>
             <Trigger Property="IsHighlighted" Value="True">
               <Setter TargetName="Bd" Property="Background" Value="{StaticResource Hover}"/>
             </Trigger>

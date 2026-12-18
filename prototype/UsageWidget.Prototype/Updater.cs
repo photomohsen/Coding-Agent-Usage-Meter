@@ -50,8 +50,13 @@ static class Updater
     /// True when GitHub has a commit this copy lacks (also when this copy can't say which it has).
     public static bool IsNewer(string latest) => !string.Equals(Installed, latest, StringComparison.OrdinalIgnoreCase);
 
-    /// Runs the installer in a visible window, so a failed build shows. The caller quits the widget right after.
-    public static void Install() =>
+    /// Runs the installer, which stops this widget and starts the new one. `quiet` (an automatic update) starts its
+    /// window minimized: out of the way, but a failed build still waits on the taskbar to be read.
+    public static void Install(bool quiet = false) =>
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe",
-            $"-NoProfile -Command \"irm https://raw.githubusercontent.com/{Repo}/main/install.ps1 | iex\"") { UseShellExecute = true });
+            $"-NoProfile -Command \"irm https://raw.githubusercontent.com/{Repo}/main/install.ps1 | iex\"")
+        {
+            UseShellExecute = true,
+            WindowStyle = quiet ? System.Diagnostics.ProcessWindowStyle.Minimized : System.Diagnostics.ProcessWindowStyle.Normal,
+        });
 }
