@@ -27,6 +27,9 @@ static class Qa
             ("4-claude-stale", true, (U(42, 28), at.AddHours(-1), "Token expired: the claude command ran but did not refresh it; click the widget to try again, or run claude in a terminal"), (U(13, 18), at, null)),
             ("5-codex-stale", true, (U(42, 28), at, null), (U(13, 18), at.AddHours(-2), "Open Codex to sign in again")),
             ("6-codex-none", true, (U(42, 28), at, null), (null, null, "Sign in to Codex first")),
+            // Enterprise: no 5h or 7d limit, only a monthly spend limit (965.06 of 1,720.00 USD).
+            ("7-claude-enterprise", true, (new Usage(56.1, null, 56.1, null, new Spend(965.06, 1720, 56.1, "USD")), at, null), (U(13, 18), at, null)),
+            ("8-claude-signed-out", true, (null, null, "Signed out: sign in to Claude Code again"), (U(13, 18), at, null)),
         };
         var widget = new PrototypeWindow();
         foreach (var compact in new[] { false, true })
@@ -74,7 +77,7 @@ static class Qa
                 Save(widget.QaCard(look, compact, true, states[1].Claude, states[1].Cx, servers),
                     Path.Combine(folder, $"servers-{(char)('A' + look)}-{PrototypeWindow.LookNames[look].ToLower()}{(compact ? "-compact" : "")}.png"));
         // The hover card, the same in every look, on a normal, a Stale and a no-Usage source.
-        foreach (var (look, si, src, file) in new[] { (0, 1, 0, "normal"), (0, 3, 0, "stale"), (0, 5, 1, "signin") })
+        foreach (var (look, si, src, file) in new[] { (0, 1, 0, "normal"), (0, 3, 0, "stale"), (0, 5, 1, "signin"), (0, 6, 0, "enterprise"), (0, 7, 0, "signed-out") })
         {
             var s = states[si];
             widget.QaCard(look, false, s.Codex, s.Claude, s.Cx);
@@ -87,12 +90,23 @@ static class Qa
         var card = (FrameworkElement)confirm.Content;
         confirm.Content = null;
         Save(card, Path.Combine(folder, "confirm.png"));
-        // A ContextMenu can only be drawn while it is open in its own popup.
+        // A ContextMenu can only be drawn while it is open in its own popup. Drawn signed in, so no sign-in item.
+        widget.QaCard(0, false, true, states[1].Claude, states[1].Cx);
         var menu = widget.QaMenu();
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Absolute;
         menu.IsOpen = true;
         menu.UpdateLayout();
         Save(menu, Path.Combine(folder, "menu.png"), host: false);
+        // The Themes submenu, open as on hover.
+        var themes = menu.Items.OfType<MenuItem>().First(i => (string)i.Header == "Themes");
+        themes.IsSubmenuOpen = true;
+        themes.UpdateLayout();
+        if (themes.Template.FindName("PART_Popup", themes) is System.Windows.Controls.Primitives.Popup { Child: FrameworkElement sub })
+        {
+            sub.UpdateLayout();
+            Save(sub, Path.Combine(folder, "menu-themes.png"), host: false);
+        }
+        themes.IsSubmenuOpen = false;
         menu.IsOpen = false;
         Save(SettingsWindow.QaContent(), Path.Combine(folder, "settings.png"));
         widget.Close();

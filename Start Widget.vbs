@@ -23,23 +23,32 @@ ElseIf fso.FileExists(userDotnet) Then
 End If
 
 ' Smart App Control often blocks the widget for the first minutes after login, then lets it run.
-' So when it blocks the widget, wait and try again. Ask the user only when every try fails.
+' Some days it blocks for hours. So try every 30 seconds for 4 minutes, then every 10 minutes for a day.
+Const QuickTries = 8
+Const AllTries = 152
 Set started = CreateObject("WbemScripting.SWbemDateTime")
-For attempt = 1 To 8
+For attempt = 1 To AllTries
     started.SetVarDate Now, True
     startedAt = Timer
     code = shell.Run("""" & dotnet & """ """ & dll & """", 0, True)
     ' 0: quit, or a second widget that found one already running. Anything else: it crashed.
     If code = 0 Then WScript.Quit 0
     isBlocked = Blocked()
-    If Not isBlocked Or attempt = 8 Then Exit For
-    WScript.Sleep 30000
+    If Not isBlocked Or attempt = AllTries Then Exit For
+    If attempt < QuickTries Then
+        WScript.Sleep 30000
+    Else
+        ' Say it once, in a box that closes itself, so the tries go on while nobody answers it.
+        If attempt = QuickTries Then shell.Popup "Windows blocks the widget for now." & vbCrLf & vbCrLf & _
+            "It tries again by itself every 10 minutes. You don't need to do anything.", 20, title, vbInformation
+        WScript.Sleep 600000
+    End If
 Next
 
 If isBlocked Then
     MsgBox "Windows blocked the widget, so it did not start." & vbCrLf & vbCrLf & _
         "Smart App Control stops apps that are not signed. This widget is built on your PC, so it has no signature." & vbCrLf & vbCrLf & _
-        "It tried for 4 minutes. Start the widget again later: Windows lets it run some of the time." & vbCrLf & _
+        "It tried for a day. Start the widget again later: Windows lets it run some of the time." & vbCrLf & _
         "To stop the blocks, turn off Smart App Control in Windows Security > App & browser control > Smart App Control settings.", _
         vbExclamation, title
 ElseIf Abs(Timer - startedAt) < 30 Then

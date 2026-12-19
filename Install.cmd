@@ -37,6 +37,7 @@ powershell -NoProfile -Command "Remove-Item ([IO.Path]::Combine([Environment]::G
 powershell -NoProfile -Command "$s = (New-Object -ComObject WScript.Shell).CreateShortcut([IO.Path]::Combine([Environment]::GetFolderPath('Desktop'), 'Coding Agent Usage Meter.lnk')); $s.TargetPath = \"$env:WINDIR\System32\wscript.exe\"; $s.Arguments = '\"%~dp0Start Widget.vbs\"'; $s.WorkingDirectory = '%~dp0'; $s.IconLocation = '%~dp0widget.ico'; $s.Description = 'Shows your Claude Code and Codex usage limits'; $s.Save()"
 
 echo Starting the widget...
-wscript.exe "%~dp0Start Widget.vbs"
+rem start: do not wait for the widget, or this window (and an update's) stays open while it runs.
+start "" wscript.exe "%~dp0Start Widget.vbs"
 echo Done. The widget is above the clock, and "Coding Agent Usage Meter" is on your desktop.
 timeout /t 5 >nul 2>&1

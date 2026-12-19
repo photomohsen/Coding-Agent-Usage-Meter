@@ -72,6 +72,7 @@ class SettingsWindow : Window
         Switch("Always on top", s.Topmost, v => s.Topmost = v);
         if (CodexUsageClient.Installed) Switch("Show Codex", s.ShowCodex, v => s.ShowCodex = v, icon: "codex");
         Switch("Start with Windows", StartWithWindows.IsOn, StartWithWindows.Set, save: false);
+        Switch("Update automatically", s.AutoUpdate, v => s.AutoUpdate = v);
 
         Line();
         var reset = new Button { Content = "Reset position", Style = Style("Link"), ToolTip = "Put the widget back above the clock", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-8, 0, 0, 0) };

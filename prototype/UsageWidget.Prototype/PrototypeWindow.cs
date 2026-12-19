@@ -103,10 +103,11 @@ class PrototypeWindow : Window
             RestorePosition();
             tray = new TrayIcon(ToggleShown, () => { _ = UpdateUsage(byUser: true); UpdateServers(); }, OpenSettings);
             Render();
+            SayIfUpdated();
             _ = CheckForUpdate(false);
             await UpdateUsage();
         };
-        new DispatcherTimer(TimeSpan.FromHours(24), DispatcherPriority.Normal, (_, _) => _ = CheckForUpdate(false), Dispatcher);
+        new DispatcherTimer(TimeSpan.FromHours(6), DispatcherPriority.Normal, (_, _) => _ = CheckForUpdate(false), Dispatcher);
 
         updateTimer = new DispatcherTimer(TimeSpan.FromMinutes(settings.UpdateMinutes), DispatcherPriority.Normal, async (_, _) => await UpdateUsage(), Dispatcher);
         new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Normal, (_, _) => { if (!tipOpen) Render(); }, Dispatcher);
@@ -237,8 +238,10 @@ class PrototypeWindow : Window
     void OnLeftDown(object sender, MouseButtonEventArgs e)
     {
         var (left, top) = (Left, Top);
+        var signIn = SignInUnder(e.OriginalSource);
         DragMove();
-        if (Left == left && Top == top) { _ = UpdateUsage(byUser: true); UpdateServers(); } // a click, not a drag
+        if (Left == left && Top == top && signIn != null) _ = SignInTo(signIn); // a click on a sign-in ⚠
+        else if (Left == left && Top == top) { _ = UpdateUsage(byUser: true); UpdateServers(); } // a click, not a drag
         else if (NearClock()) ResetPosition();
         else
         {
@@ -282,8 +285,7 @@ class PrototypeWindow : Window
     void RenderTray()
     {
         if (tray == null) return;
-        string Line(Source s) => $"{s.Name}  " + (s.U is not { } u ? "no usage yet" :
-            $"5h {u.SessionPct:0}% · 7d {u.WeeklyPct:0}% · resets {Countdown(u.SessionReset)}") + (s.Err is { } e ? $" (old: {Short(e)})" : "");
+        string Line(Source s) => $"{s.Name}  " + (s.U is not { } u ? "no usage yet" : SpendOrLimits(u)) + (s.Err is { } e ? $" (old: {Short(e)})" : "");
         var src = Sources().ToArray();
         var claude = src[0];
         var rings = settings.TrayStyle == 1;
@@ -294,6 +296,11 @@ class PrototypeWindow : Window
     }
 
     static double? Max(Usage? u) => u == null ? null : Math.Max(u.SessionPct, u.WeeklyPct);
+
+    /// One line for a source's numbers: the monthly spend, or both limits and the 5h reset.
+    static string SpendOrLimits(Usage u) => u.Spend is { } spend
+        ? $"this month {spend.Pct:0}% · {spend.Amounts}"
+        : $"5h {u.SessionPct:0}% · 7d {u.WeeklyPct:0}% · resets {Countdown(u.SessionReset)}";
 
     /// Codex only when it is on this machine and the user hasn't turned it off.
     bool ShowCodex => qaCodex ?? (settings.ShowCodex && CodexUsageClient.Installed);
@@ -351,6 +358,7 @@ class PrototypeWindow : Window
             $"Variant {v.Key} ({v.Name})\n" +
             (last == null
                 ? "No Usage yet\n"
+                : last.Spend is { } spend ? $"Monthly spend limit: {spend.Pct:0}%  ({spend.Amounts})\n"
                 : $"Session limit: {last.SessionPct:0}%  resets in {Countdown(last.SessionReset)}\n" +
                   $"Weekly limit: {last.WeeklyPct:0}%  resets {last.WeeklyReset?.ToLocalTime().ToString("ddd HH:mm") ?? "—"}\n") +
             $"Last update: {(lastOk is { } t ? t.ToString("HH:mm:ss") : "never")}" +
@@ -483,8 +491,18 @@ class PrototypeWindow : Window
 
     bool updateReady;
 
-    /// Asks GitHub for the newest version. `ask` is a click on the menu item (answer every time, offer the install);
-    /// without it this is the quiet check that only makes the menu item say "Update available…".
+    /// A note by the clock when this start is the first after an update. The first start ever only remembers the version.
+    void SayIfUpdated()
+    {
+        if (Updater.Installed is not { } now || now == settings.KnownVersion) return;
+        if (settings.KnownVersion != null) tray?.Note("Coding Agent Usage Meter", "Updated to the latest version");
+        settings.KnownVersion = now;
+        settings.Save();
+    }
+
+    /// Asks GitHub for the newest version. `ask` is a click on the menu item (answer every time, offer the install).
+    /// Without it this is the check at start and every 6 hours: it installs by itself when Update automatically is on,
+    /// at most once per version, and otherwise only makes the menu item say "Update available…".
     async Task CheckForUpdate(bool ask)
     {
         void Say(string text) { if (ask) MessageBox.Show(this, text, "Check for updates", MessageBoxButton.OK, MessageBoxImage.Information); }
@@ -492,7 +510,15 @@ class PrototypeWindow : Window
         if (await Updater.LatestAsync() is not { } latest) { Say("Could not reach GitHub."); return; }
         updateReady = Updater.IsNewer(latest);
         if (!updateReady) { Say("You have the latest version."); return; }
-        if (!ask) return;
+        if (!ask)
+        {
+            if (!settings.AutoUpdate || string.Equals(settings.LastTriedUpdate, latest, StringComparison.OrdinalIgnoreCase)) return;
+            settings.LastTriedUpdate = latest;
+            settings.Save();
+            Updater.Install(quiet: true);
+            Application.Current.Shutdown();
+            return;
+        }
         if (Confirm.Ask(this, "Update the widget?", "A new version is on GitHub. The widget closes, installs it and starts again.", "Update", "Later"))
         {
             Updater.Install();
@@ -511,9 +537,20 @@ class PrototypeWindow : Window
             return item;
         }
         Item("Update now", () => _ = UpdateUsage(byUser: true), "");
+        // Shown only while that agent needs a sign-in.
+        var signClaude = Item("Sign in to Claude…", () => _ = SignInTo("claude"));
+        var signCodex = Item("Sign in to Codex…", () => _ = SignInTo("codex"));
         menu.Items.Add(new Separator());
-        var looks = variants.Select((v, i) => Item(v.Name, () => Switch(i), "")).ToArray();
-        menu.Items.Add(new Separator());
+        // The looks sit in a Themes submenu that opens on hover.
+        var themes = new MenuItem { Header = "Themes" };
+        menu.Items.Add(themes);
+        var looks = variants.Select((v, i) =>
+        {
+            var look = new MenuItem { Header = v.Name };
+            look.Click += (_, _) => Switch(i);
+            themes.Items.Add(look);
+            return look;
+        }).ToArray();
         var compact = Item("Compact", () => { settings.Compact = !settings.Compact; settings.Save(); Render(); });
         Item("Settings…", OpenSettings);
         Item("Help…", ShowHelp);
@@ -524,6 +561,8 @@ class PrototypeWindow : Window
         void Tick()
         {
             updates.Header = updateReady ? "Update available…" : "Check for updates";
+            signClaude.Visibility = error is { } e1 && NeedsAction(e1) ? Visibility.Visible : Visibility.Collapsed;
+            signCodex.Visibility = ShowCodex && codexError is { } e2 && NeedsAction(e2) ? Visibility.Visible : Visibility.Collapsed;
             for (var i = 0; i < looks.Length; i++) looks[i].IsChecked = i == current;
             compact.IsChecked = settings.Compact;
         }
@@ -558,6 +597,8 @@ class PrototypeWindow : Window
     {
         var now = DateTimeOffset.Now;
         double? Gone(DateTimeOffset? reset, TimeSpan window) => reset is { } at ? Math.Clamp(1 - (at - now) / window, 0, 1) : null;
+        // A spend plan has one monthly limit and no reset time in the reply, so no pace either.
+        if (src.U?.Spend is { } spend) return [new Limit("mo", spend.Pct, null)];
         var session = new Limit("5h", src.U?.SessionPct, Gone(src.U?.SessionReset, TimeSpan.FromHours(5)));
         var weekly = new Limit("7d", src.U?.WeeklyPct, Gone(src.U?.WeeklyReset, TimeSpan.FromDays(7)));
         return o.Limits switch
@@ -725,7 +766,7 @@ class PrototypeWindow : Window
         }
         // With the icon alone there is no line for it: a small badge on the ring says the numbers are old.
         var badge = src.Err != null && o.Stale == StaleShow.Icon;
-        if (badge) ring.Children.Add(Badge(src.Err!));
+        if (badge) ring.Children.Add(SignInTarget(Badge(src.Err!), src));
 
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         var reset = Rotated(src, o);
@@ -910,7 +951,7 @@ class PrototypeWindow : Window
         if (o.Reset == ResetShow.Off || src.U == null) return null;
         var color = src.Stale ? Theme.StaleText : Theme.Secondary;
         var text = Label(ResetText(src.U, o), 12, color, HorizontalAlignment.Left);
-        if (!icon) return text;
+        if (!icon || src.U.Spend != null) return text; // a spend amount is not a reset time: no ↻
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         row.Children.Add(Glyph(Theme.ResetGlyph, 10, color, right: 4));
         row.Children.Add(text);
@@ -927,6 +968,7 @@ class PrototypeWindow : Window
     }
 
     static string ResetText(Usage u, LookOptions o) =>
+        u.Spend is { } spend ? spend.Short :
         o.Reset == ResetShow.ClockTime && u.SessionReset is { } at ? at.ToLocalTime().ToString("HH:mm") : Countdown(u.SessionReset);
 
     /// Only while Stale: the ⚠, and its short reason unless the set shows the icon alone. The full reason is in the hover card.
@@ -937,7 +979,7 @@ class PrototypeWindow : Window
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         row.Children.Add(Glyph(Theme.WarningGlyph, 10, color));
         if (o.Stale == StaleShow.Reason) row.Children.Add(Label(Short(err), 11, color, HorizontalAlignment.Left, left: 4));
-        return row;
+        return SignInTarget(row, src);
     }
 
     static Brush NumberColor(Source src) => src.Stale ? Theme.StaleText : Text;
@@ -1023,7 +1065,9 @@ class PrototypeWindow : Window
         card.Children.Add(head);
         if (u == null) card.Children.Add(Label("No Usage yet", 12, Theme.Secondary, HorizontalAlignment.Left));
         else
-            foreach (var (name, pct, when) in new[]
+            foreach (var (name, pct, when) in u.Spend is { } spend
+                ? [("mo", spend.Pct, spend.Amounts)]
+                : new[]
             {
                 ("5h", u.SessionPct, $"resets in {Countdown(u.SessionReset)}"),
                 ("7d", u.WeeklyPct, $"resets {u.WeeklyReset?.ToLocalTime().ToString("ddd HH:mm") ?? "—"}"),
@@ -1052,15 +1096,60 @@ class PrototypeWindow : Window
         warn.VerticalAlignment = VerticalAlignment.Top;
         warn.Margin = new Thickness(0, 3, 5, 0);
         foot.Children.Add(warn);
-        foot.Children.Add(Wrapped($"{err}." + (u != null ? $" These numbers are from {Time(src.Ok)}." : ""), 11, color));
+        foot.Children.Add(Wrapped($"{err}." + (u != null ? $" These numbers are from {Time(src.Ok)}." : "")
+            + (NeedsAction(err) ? " Click the ⚠ to sign in." : ""), 11, color));
         card.Children.Add(new Border { Height = 1, Background = Theme.Divider, Margin = new Thickness(0, 6, 0, 0) });
         card.Children.Add(foot);
         return card;
     }
 
+    /// When only signing in can fix the source, a click on its ⚠ opens the sign-in (OnLeftDown reads the Tag).
+    static FrameworkElement SignInTarget(FrameworkElement el, Source src)
+    {
+        if (src.Err is not { } err || !NeedsAction(err)) return el;
+        el.Tag = SignInTag + src.Icon;
+        el.Cursor = Cursors.Hand;
+        if (el is Panel p) p.Background ??= Brushes.Transparent; // so the gaps between glyph and text take the click too
+        return el;
+    }
+
+    const string SignInTag = "signin:";
+
+    /// The source whose ⚠ is under the mouse, if it is a sign-in one.
+    static string? SignInUnder(object? hit)
+    {
+        for (var d = hit as DependencyObject; d != null; d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+            if (d is FrameworkElement { Tag: string tag } && tag.StartsWith(SignInTag, StringComparison.Ordinal)) return tag[SignInTag.Length..];
+        return null;
+    }
+
+    bool signingIn;
+
+    /// Signs in to `agent` ("claude" or "codex") and updates once the terminal closes.
+    /// An expired Claude token first gets a CLI refresh, which needs no sign-in when the saved sign-in still works.
+    async Task SignInTo(string agent)
+    {
+        if (signingIn) return;
+        signingIn = true;
+        try
+        {
+            if (agent == "claude" && error?.StartsWith("Token expired", StringComparison.Ordinal) == true && await ClaudeUsageClient.RefreshNowAsync())
+            {
+                await UpdateUsage();
+                if (error == null) return;
+            }
+            if (!await SignIn.RunAsync(agent))
+                MessageBox.Show(this, $"Could not open a terminal to sign in to {SignIn.Name(agent)}.", "Sign in",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            await UpdateUsage();
+        }
+        finally { signingIn = false; }
+    }
+
     /// Only the user can fix these: sign in, or run the agent once to refresh its token.
     static bool NeedsAction(string err) =>
-        err.Contains("sign in", StringComparison.OrdinalIgnoreCase) || err.StartsWith("Token expired", StringComparison.Ordinal);
+        err.Contains("sign in", StringComparison.OrdinalIgnoreCase) || err.StartsWith("Signed out", StringComparison.Ordinal)
+        || err.StartsWith("Token expired", StringComparison.Ordinal);
 
     /// The part before a colon is the short reason; the rest is in the tooltip.
     static string Short(string err)

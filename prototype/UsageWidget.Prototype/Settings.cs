@@ -23,6 +23,12 @@ class Settings
     public int TrayStyle { get; set; }
     /// Codex Usage under Claude's; only has an effect when Codex is on this machine.
     public bool ShowCodex { get; set; } = true;
+    /// Installs a newer version from GitHub without asking; checked every 6 hours.
+    public bool AutoUpdate { get; set; } = true;
+    /// The last version an automatic update tried to install, so a failed install is never retried in a loop.
+    public string? LastTriedUpdate { get; set; }
+    /// The version.txt the widget last started with; a change means it was just updated.
+    public string? KnownVersion { get; set; }
     /// Null until the user drags it: then it sits just above the clock.
     public double? Left { get; set; }
     public double? Top { get; set; }

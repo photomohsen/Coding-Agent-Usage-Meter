@@ -178,6 +178,9 @@ class TrayIcon : IDisposable
         return bmp;
     }
 
+    /// A Windows notification from the tray icon, e.g. after an automatic update.
+    public void Note(string title, string text) => icon.ShowBalloonTip(5000, title, text, Forms.ToolTipIcon.Info);
+
     public void Dispose()
     {
         icon.Visible = false;
